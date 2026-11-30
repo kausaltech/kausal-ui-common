@@ -23,6 +23,7 @@ export function getNextConfig(projectRoot: string): NextConfig {
     typescript: {
       ignoreBuildErrors: true,
     },
+    agentRules: false,
     distDir: isCoverageEnabled ? '.next-coverage' : undefined,
     productionBrowserSourceMaps: true,
     poweredByHeader: false,
