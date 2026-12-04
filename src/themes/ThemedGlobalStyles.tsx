@@ -34,7 +34,7 @@ const getGlobalStyles = (theme: Theme) => css`
     /* 0 without a decoration */
     --footer-decoration-clearance: calc(
       var(--footer-decoration-height, 0px) +
-        min(var(--footer-decoration-height, 0px), ${theme.spaces.s100})
+        min(var(--footer-decoration-height, 0px), ${theme.spaces.s600})
     );
     --block-padding-bottom-at-footer: max(
       var(--block-padding-bottom),
