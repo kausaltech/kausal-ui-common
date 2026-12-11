@@ -1,4 +1,4 @@
-import type { SentryBuildOptions } from '@sentry/nextjs';
+import type { SentryBuildOptions } from '@sentry/nextjs/config';
 import { withSentryConfig } from '@sentry/nextjs/config';
 import { secrets } from 'docker-secret';
 import type { NextConfig } from 'next';
@@ -33,9 +33,9 @@ export function wrapWithSentryConfig(
     // Upload a larger set of source maps for prettier stack traces (increases build time)
     widenClientFileUpload: uploadEnabled,
 
-    // Disable the built-in tunnel route, because it only works with Sentry.io anyway.
-    tunnelRoute: undefined,
-
+    reactComponentAnnotation: {
+      enabled: true,
+    },
     // Hides source maps from generated client bundles
     bundleSizeOptimizations: {
       excludeDebugStatements: !sentryDebug,
@@ -43,9 +43,6 @@ export function wrapWithSentryConfig(
       excludeTracing: false,
     },
     webpack: {
-      reactComponentAnnotation: {
-        enabled: true,
-      },
       automaticVercelMonitors: false,
       autoInstrumentMiddleware: false,
       autoInstrumentServerFunctions: false,
@@ -62,7 +59,7 @@ export function wrapWithSentryConfig(
     telemetry: false,
     // Automatically tree-shake Sentry logger statements to reduce bundle size
     sourcemaps: {
-      deleteSourcemapsAfterUpload: false,
+      delete: false,
       ...overrides.sourcemaps,
     },
     release: {

@@ -63,6 +63,8 @@ export function getNextConfig(projectRoot: string): NextConfig {
       },
     },
     experimental: {
+      agentFeedback: false,
+      agentUpgrade: false,
       serverMinification: false,
       serverSourceMaps: true,
       optimizePackageImports: ['lodash'],
@@ -204,6 +206,9 @@ export function getNextConfig(projectRoot: string): NextConfig {
       return cfg;
     },
   };
+  if (process.env.NODE_ENV !== 'development') {
+    config.turbopack!.resolveAlias!['react-devtools-cdt-mcp/register'] = '';
+  }
   return config;
 }
 

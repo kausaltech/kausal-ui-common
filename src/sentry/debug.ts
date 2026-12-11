@@ -1,17 +1,24 @@
 /* istanbul ignore file */
-import type { Context, TextMapGetter, TextMapSetter } from '@opentelemetry/api';
-import { SpanKind } from '@opentelemetry/api';
-import { trace } from '@opentelemetry/api';
-import { SamplingDecision, type SamplingResult, type Span } from '@opentelemetry/sdk-trace-base';
-import type { ReadableSpan } from '@opentelemetry/sdk-trace-base';
+import {
+  type Attributes,
+  type Context,
+  SpanKind,
+  type TextMapGetter,
+  type TextMapSetter,
+  trace,
+} from '@opentelemetry/api';
+import { W3CBaggagePropagator } from '@opentelemetry/core';
+import {
+  InMemorySpanExporter,
+  SamplingDecision,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace';
+import type { ReadableSpan, Sampler, SamplingResult, Span } from '@opentelemetry/sdk-trace';
 import {
   ATTR_URL_FULL,
   SEMATTRS_HTTP_TARGET,
   SEMATTRS_HTTP_URL,
 } from '@opentelemetry/semantic-conventions';
-import type { Client, SpanAttributes } from '@sentry/core';
-import { spanToJSON } from '@sentry/nextjs';
-import { SentryPropagator, SentrySampler, SentrySpanProcessor } from '@sentry/opentelemetry';
 import type { CSPair } from 'ansi-styles';
 import styles from 'ansi-styles';
 import type { Logger } from 'pino';
@@ -95,11 +102,10 @@ function spanColored(span: ReadableSpan | undefined) {
   return `${traceIdColored(traceId)}:${withColor(spanId, randomColor(spanId), true)} ${spanNameColored(span.name)}`;
 }
 
-export class DebugSampler extends SentrySampler {
+export class DebugSampler implements Sampler {
   private readonly logger: Logger;
 
-  constructor(client: Client) {
-    super(client);
+  constructor() {
     this.logger = getLogger('debug-sampler');
   }
   shouldSample(
@@ -107,13 +113,15 @@ export class DebugSampler extends SentrySampler {
     traceId: string,
     spanName: string,
     spanKind: SpanKind,
-    attributes: SpanAttributes,
+    attributes: Attributes,
     _links: unknown
   ): SamplingResult {
     const eventName = `${withColor('shouldSample', styles.magenta)}`;
     const logBase = `${traceIdColored(traceId)} ${spanNameColored(spanName)}`;
     this.logger.info({ ...attributes }, `${logBase} ${spanKindToName(spanKind)} ${eventName}`);
-    const ret = super.shouldSample(context, traceId, spanName, spanKind, attributes, _links);
+    const ret: SamplingResult = {
+      decision: SamplingDecision.RECORD_AND_SAMPLED,
+    };
     const traceState = ret.traceState?.serialize() || 'none';
     const decisionAttributes = ret.attributes ? JSON.stringify(ret.attributes) : 'none';
     this.logger.info(
@@ -122,11 +130,12 @@ export class DebugSampler extends SentrySampler {
     return ret;
   }
 }
-export class DebugSentrySpanProcessor extends SentrySpanProcessor {
+
+export class DebugSentrySpanProcessor extends SimpleSpanProcessor {
   private readonly logger: Logger;
 
-  constructor(options?: { timeout?: number }) {
-    super(options);
+  constructor() {
+    super({ exporter: new InMemorySpanExporter() });
     this.logger = getLogger('span-processor');
   }
   onStart(span_: Span, _parentContext: Context): void {
@@ -151,7 +160,7 @@ export class DebugSentrySpanProcessor extends SentrySpanProcessor {
 const SENTRY_TRACE_STATE_URL = 'sentry.url';
 
 function getCurrentURL(span: Span): string | undefined {
-  const data = spanToJSON(span).data;
+  const data = span.attributes;
   // `ATTR_URL_FULL` is the new attribute, but we still support the old one, `SEMATTRS_HTTP_URL`, for now.
   if (data) {
     const urlAttribute =
@@ -167,7 +176,7 @@ function getCurrentURL(span: Span): string | undefined {
   return undefined;
 }
 
-export class DebugPropagator extends SentryPropagator {
+export class DebugPropagator extends W3CBaggagePropagator {
   private readonly logger: Logger;
 
   constructor() {

@@ -2,19 +2,16 @@
 import { context, propagation } from '@opentelemetry/api';
 import { trace } from '@opentelemetry/api';
 import type { HttpInstrumentationConfig } from '@opentelemetry/instrumentation-http';
-import { serializeEnvelope } from '@sentry/core';
 import type {
   BaseTransportOptions,
   Client,
-  Envelope,
   Integration,
-  IntegrationFn,
   Options,
   SamplingContext,
   Span,
 } from '@sentry/core';
 import * as Sentry from '@sentry/nextjs';
-import { type EdgeOptions, type NodeOptions } from '@sentry/nextjs';
+import { type NodeOptions } from '@sentry/nextjs';
 import type { nativeNodeFetchIntegration } from '@sentry/node';
 import type { Logger } from 'pino';
 
@@ -23,7 +20,6 @@ import {
   FAKE_SENTRY_DSN,
   GRAPHQL_CLIENT_PROXY_PATH,
   HEALTH_CHECK_PUBLIC_PATH,
-  NEXT_AUTH_SESSION_PATH,
   SENTRY_TUNNEL_PUBLIC_PATH,
 } from '@common/constants/routes.mjs';
 import {
@@ -33,6 +29,7 @@ import {
   getSentryTraceSampleRate,
   getSpotlightUrl,
   getWatchGraphQLUrl,
+  isLocalDev,
 } from '@common/env';
 import { envToBool } from '@common/env/utils';
 import { getLogger } from '@common/logging/logger';
@@ -44,12 +41,11 @@ const IGNORE_PATHS = [
   SENTRY_TUNNEL_PUBLIC_PATH,
   HEALTH_CHECK_PUBLIC_PATH,
   API_SENTRY_TUNNEL_PATH,
-  NEXT_AUTH_SESSION_PATH,
   '/__nextjs_original-stack-frame',
   '/__nextjs_source-map',
   '/icon.png',
 ];
-const IGNORE_PREFIXES = ['/static', '/_next', '/public', '/images', '/fonts'].map(
+const IGNORE_PREFIXES = ['/static', '/_next', '/public', '/images', '/fonts', '/.well-known'].map(
   ensureTrailingSlash
 );
 
@@ -63,42 +59,6 @@ export function getSpotlightViewUrl() {
   if (!spotlightUrl) return null;
   return spotlightUrl.replace('/stream', '');
 }
-
-const edgeSpotlightIntegration: IntegrationFn = (options: { url: string }) => {
-  let nrErrors = 0;
-
-  const sendEnvelope = (client: Client, envelope: Envelope) => {
-    const serializedEnvelope = serializeEnvelope(envelope);
-    if (nrErrors > 5) {
-      return;
-    }
-
-    fetch(options.url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-sentry-envelope',
-      },
-      // @ts-expect-error - serializedEnvelope is a string or Uint8Array
-      body: serializedEnvelope,
-    }).catch((reason: Error) => {
-      nrErrors++;
-      const cause = 'cause' in reason ? reason.cause : undefined;
-      const errorMessage = cause instanceof Error ? cause.message : reason.message;
-      logger.warn(`Error sending envelope to Spotlight: ${errorMessage}`);
-      if (nrErrors >= 5) {
-        logger.warn('Too many errors sending envelopes to Spotlight, disabling integration');
-      }
-    });
-  };
-
-  return {
-    name: 'EdgeSpotlight',
-    setup(_client) {},
-    afterAllSetup(client) {
-      client.on('beforeEnvelope', (envelope: Envelope) => sendEnvelope(client, envelope));
-    },
-  };
-};
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 function makeNullTransport(options: BaseTransportOptions) {
@@ -153,15 +113,15 @@ function getCommonOptions() {
     // If we're using Spotlight, and a DSN is not set, we need to create a fake transport so that tracing works.
     transport: runtimeConfig.sentryDsn || !enableSpotlight ? undefined : makeNullTransport,
     tracesSampler(ctx: SamplingContext) {
-      const transactionPrefix = process.env.NEXT_RUNTIME === 'edge' ? 'middleware ' : '';
-
       const userAgent = ctx.normalizedRequest?.headers?.['user-agent'];
-      if (userAgent && isUptimeMonitor(userAgent)) {
+      if (!isLocalDev && userAgent && isUptimeMonitor(userAgent)) {
         return false;
       }
 
+      const url = ctx.normalizedRequest?.url ? URL.parse(ctx.normalizedRequest.url) : null;
+
       const matchesVerb = (verb: 'GET' | 'POST', path: string) =>
-        ctx.name == `${transactionPrefix}${verb} ${path}`;
+        ctx.normalizedRequest?.method === verb && url?.pathname === `${path}`;
       if (
         matchesVerb('GET', GRAPHQL_CLIENT_PROXY_PATH) ||
         matchesVerb('POST', GRAPHQL_CLIENT_PROXY_PATH) ||
@@ -175,7 +135,7 @@ function getCommonOptions() {
       }
       if (
         IGNORE_PREFIXES.some((prefix) => {
-          if (ctx.name.startsWith(`${transactionPrefix}GET ${prefix}`)) {
+          if (ctx.normalizedRequest?.method === 'GET' && url?.pathname.startsWith(prefix)) {
             return true;
           }
         })
@@ -320,13 +280,8 @@ function getNodeOptions(profilingIntegration?: Integration) {
   const SentryModule = require('@sentry/nextjs') as typeof Sentry;
   const customizedIntegrations = [
     SentryModule.httpIntegration({
-      spans: false,
-      instrumentation: {
-        // Passed directly rather than via getHttpInstrumentationOptions(),
-        // whose type widens the hook to the otel-specific signature that
-        // Sentry's own request types don't accept.
-        requestHook: injectPropagationHeaders,
-      },
+      ignoreStaticAssets: true,
+      disableIncomingRequestSpans: true,
     }),
     SentryModule.nativeNodeFetchIntegration(getNodeFetchIntegrationOptions()),
   ];
@@ -341,8 +296,6 @@ function getNodeOptions(profilingIntegration?: Integration) {
   return {
     ...getCommonOptions(),
     ...profileConfig,
-    skipOpenTelemetrySetup: true,
-    registerEsmLoaderHooks: true,
     dataCollection: {
       userInfo: true,
     },
@@ -364,37 +317,10 @@ function getNodeOptions(profilingIntegration?: Integration) {
   } satisfies NodeOptions;
 }
 
-function getEdgeOptions() {
-  const spotlightUrl = getSpotlightUrl();
-  return {
-    ...getCommonOptions(),
-    //tracePropagationTargets: [],
-    integrations: (integrations) => {
-      integrations = integrations.filter((integrations) => integrations.name !== 'WinterCGFetch');
-      /*.concat(
-          winterCGFetchIntegration({
-            shouldCreateSpanForRequest: (url) => {
-              return !shouldIgnoreOutgoingRequest(url);
-            },
-          })
-        )*/
-
-      if (spotlightUrl) {
-        integrations.push(edgeSpotlightIntegration({ url: spotlightUrl }));
-      }
-      return integrations;
-    },
-  } satisfies EdgeOptions;
-}
-
 // eslint-disable-next-line @typescript-eslint/require-await
 export async function initSentry(profilingIntegration?: Integration): Promise<Client | undefined> {
-  if (process.env.NEXT_RUNTIME === 'edge') {
-    Sentry.init(getEdgeOptions());
-  } else {
-    const nodeOpts = getNodeOptions(profilingIntegration);
-    Sentry.init(nodeOpts);
-  }
+  const nodeOpts = getNodeOptions(profilingIntegration);
+  Sentry.init(nodeOpts);
   logger = getLogger('sentry');
 
   const client = Sentry.getClient();
@@ -403,5 +329,6 @@ export async function initSentry(profilingIntegration?: Integration): Promise<Cl
   if (process.env.DEPLOYMENT_CLUSTER) {
     Sentry.getGlobalScope().setTag('deployment.cluster', process.env.DEPLOYMENT_CLUSTER);
   }
+  logger.info('Sentry initialized');
   return client;
 }

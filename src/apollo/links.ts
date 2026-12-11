@@ -136,16 +136,16 @@ export const createSentryLink = (uri: string) => {
           ...previousContext.headers,
         };
         if (typeof window !== 'undefined') {
-          /*
-          const baggage = Sentry.spanToBaggageHeader(span);
-          const trace = Sentry.spanToTraceHeader(span);
-          if (baggage) {
-            headers['baggage'] = baggage;
+          const traceData = Sentry.getTraceData({ span, propagateTraceparent: true });
+          if (traceData.baggage) {
+            headers['baggage'] = traceData.baggage;
           }
-          if (trace) {
-            headers['trace'] = trace;
+          if (traceData['sentry-trace']) {
+            headers['sentry-trace'] = traceData['sentry-trace'];
           }
-          */
+          if (traceData['traceparent']) {
+            headers['traceparent'] = traceData['traceparent'];
+          }
         } else {
           otelApi.propagation.inject(otelApi.context.active(), headers);
         }

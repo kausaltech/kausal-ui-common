@@ -1,27 +1,14 @@
-import { type Context, DiagConsoleLogger, DiagLogLevel, type Span, diag } from '@opentelemetry/api';
-import { registerInstrumentations } from '@opentelemetry/instrumentation';
-import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
-import { resourceFromAttributes } from '@opentelemetry/resources';
-import { type ReadableSpan, type SpanProcessor } from '@opentelemetry/sdk-trace-base';
-import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
-import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
+import { DiagConsoleLogger, DiagLogLevel, diag } from '@opentelemetry/api';
 import type { Integration } from '@sentry/core';
-import * as Sentry from '@sentry/node';
 import type { NodeClient } from '@sentry/node';
-import { SentryPropagator, SentrySampler, SentrySpanProcessor } from '@sentry/opentelemetry';
 
-import { getBuildId, getProjectId, printRuntimeConfig } from '@common/env';
+import { printRuntimeConfig } from '@common/env';
 import { envToBool } from '@common/env/utils';
 import { getLogger } from '@common/logging';
 import { initNodeRootLogger } from '@common/logging/node';
-import { DebugPropagator, DebugSampler, DebugSentrySpanProcessor } from '@common/sentry/debug';
-import {
-  getHttpInstrumentationOptions,
-  getSpotlightViewUrl,
-  initSentry,
-} from '@common/sentry/server-init';
+import { getSpotlightViewUrl, initSentry } from '@common/sentry/server-init';
 
-function initDebugLogging() {
+function _initDebugLogging() {
   diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.ALL);
 }
 
@@ -29,27 +16,9 @@ export function initNodeLogging() {
   initNodeRootLogger();
 }
 
-class GeneralSpanProcessor implements SpanProcessor {
-  onStart(_span: Span, _parentContext: Context): void {}
-  onEnd(span: ReadableSpan): void {
-    if (
-      span.attributes['sentry.sentry_trace_backfill'] &&
-      span.attributes['http.method'] &&
-      !span.parentSpanContext
-    ) {
-      delete span.attributes['sentry.sentry_trace_backfill'];
-    }
-  }
-  forceFlush(): Promise<void> {
-    return new Promise(() => void 0);
-  }
-  shutdown(): Promise<void> {
-    return new Promise(() => void 0);
-  }
-}
-
-// eslint-disable-next-line @typescript-eslint/require-await
-export async function initTelemetry(sentryClient: NodeClient) {
+export async function initTelemetry(_sentryClient: NodeClient) {
+  // OTEL disabled for now
+  /*
   const otelDebug = envToBool(process.env.OTEL_DEBUG, false);
   const otelDebugLogging = envToBool(process.env.OTEL_DEBUG_LOGGING, false);
   if (otelDebugLogging) {
@@ -94,6 +63,7 @@ export async function initTelemetry(sentryClient: NodeClient) {
   Sentry.validateOpenTelemetrySetup();
   // This is a hack to force the http module to be instrumented
   require('http');
+  */
 }
 
 export async function initMetrics() {

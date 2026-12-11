@@ -45,7 +45,6 @@ export async function startInteraction<T>(
       op: op ?? 'ui.action',
       attributes: attrs,
       parentSpan: null,
-      forceTransaction: true,
     },
     async (span, finish) => {
       const result = await handler();
