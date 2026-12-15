@@ -63,5 +63,9 @@
     "@typescript-eslint/types": "^8.72.2",
     "eslint-config-next": "^16.4.6",
     "eslint-plugin-storybook": "^10.6.7"
+  },
+  "dependencies": {
+    "@oiz/stzh-components": "5.1.2",
+    "@oiz/stzh-components-react": "5.1.2"
   }
 }
