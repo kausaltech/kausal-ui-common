@@ -1,7 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { CycloneDxWebpackPlugin } from '@cyclonedx/webpack-plugin';
 import type { NextConfig } from 'next';
 import type * as Webpack from 'webpack';
 
@@ -187,21 +186,6 @@ export function getNextConfig(projectRoot: string): NextConfig {
           }
           return `webpack://${info.namespace}/${info.resourcePath}${loaders}`;
         };
-        if (!isCoverageEnabled) {
-          const sbomComponent = isServer ? (isEdge ? 'edge' : 'node') : 'browser';
-          const webpackOutputPath = cfg.output!.path!;
-          const sbomOutputPath = `${context.dir}/public/static/sbom/${sbomComponent}`;
-          const buildVersion = (process.env.BUILD_ID || 'unknown').replaceAll('_', '-');
-          cfg.plugins.push(
-            new CycloneDxWebpackPlugin({
-              outputLocation: path.relative(webpackOutputPath, sbomOutputPath),
-              rootComponentVersion: `1.0.0-${buildVersion}`,
-              rootComponentAutodetect: false,
-              rootComponentName: `${getProjectIdFromPackageJson(context.dir) as string}-${sbomComponent}`,
-              includeWellknown: false,
-            })
-          );
-        }
       }
       return cfg;
     },
