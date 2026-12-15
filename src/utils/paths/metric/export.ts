@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import type { Font, Style, Workbook } from 'exceljs';
+import type { Font, Style, Workbook } from 'devextreme-exceljs-fork';
 
 import { flatten, sliceBy } from './slicing';
 import { createCategoryTable, createTable } from './table';
@@ -176,7 +176,7 @@ async function downloadXlsx(
   layout: ExportLayout,
   tableTitle?: string
 ): Promise<void> {
-  const ExcelJS = await import('exceljs');
+  const ExcelJS = await import('devextreme-exceljs-fork');
   const wb = new ExcelJS.Workbook();
   if (layout === 'years') {
     writeYearSheet(wb, tableTitle ?? metricName, table);
