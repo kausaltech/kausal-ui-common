@@ -9,6 +9,11 @@ export function formatStaticUrl(url: string) {
   return url;
 }
 
+// External SVG <use> references must stay on the page's origin, even with a CDN.
+export function getThemeStaticPath(path: string) {
+  return `/static/themes/${path}`;
+}
+
 export function getThemeStaticURL(path: string) {
-  return formatStaticUrl(`/static/themes/${path}`);
+  return formatStaticUrl(getThemeStaticPath(path));
 }
